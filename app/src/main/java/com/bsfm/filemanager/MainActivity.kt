@@ -23,17 +23,86 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
+    var shizukuBinderReady by mutableStateOf(false)
+        private set
+    var shizukuPermissionGranted by mutableStateOf(false)
+        private set
+
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener { updateShizukuState() }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener { updateShizukuState() }
+    private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == SHIZUKU_PERMISSION_REQUEST) updateShizukuState()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { BSFMApp() }
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+        Shizuku.addRequestPermissionResultListener(permissionResultListener)
+        updateShizukuState()
+        setContent {
+            BSFMApp(
+                shizukuBinderReady = shizukuBinderReady,
+                shizukuPermissionGranted = shizukuPermissionGranted,
+                onConnectShizuku = { connectShizuku() },
+                onOpenShizuku = { openShizuku() }
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateShizukuState()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
+        Shizuku.removeRequestPermissionResultListener(permissionResultListener)
+        super.onDestroy()
+    }
+
+    private fun updateShizukuState() {
+        val ready = try { Shizuku.pingBinder() } catch (_: Exception) { false }
+        shizukuBinderReady = ready
+        shizukuPermissionGranted = ready && try {
+            Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } catch (_: Exception) { false }
+    }
+
+    private fun connectShizuku() {
+        updateShizukuState()
+        if (!shizukuBinderReady) {
+            openShizuku()
+            return
+        }
+        if (!shizukuPermissionGranted) {
+            try { Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST) }
+            catch (_: Exception) { updateShizukuState() }
+        }
+    }
+
+    private fun openShizuku() {
+        val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        if (launch != null) startActivity(launch)
+    }
+
+    companion object {
+        private const val SHIZUKU_PERMISSION_REQUEST = 7301
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun BSFMApp() {
+private fun BSFMApp(
+    shizukuBinderReady: Boolean,
+    shizukuPermissionGranted: Boolean,
+    onConnectShizuku: () -> Unit,
+    onOpenShizuku: () -> Unit
+) {
     val context = LocalContext.current
     var currentPath by remember { mutableStateOf(Environment.getExternalStorageDirectory().absolutePath) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -239,6 +308,58 @@ private fun BSFMApp() {
                 dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsPanel(
+    storageGranted: Boolean,
+    shizukuBinderReady: Boolean,
+    shizukuPermissionGranted: Boolean,
+    onGrantStorage: () -> Unit,
+    onConnectShizuku: () -> Unit,
+    onOpenShizuku: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Storage access", style = MaterialTheme.typography.titleMedium)
+                Text(if (storageGranted) "Shared storage permission: Granted" else "Shared storage permission: Not granted")
+                if (!storageGranted) Button(onClick = onGrantStorage) { Text("Grant storage access") }
+            }
+        }
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Shizuku connection", style = MaterialTheme.typography.titleMedium)
+                Text(when {
+                    !shizukuBinderReady -> "Service: Not connected"
+                    shizukuPermissionGranted -> "Service: Connected • BSFM authorized"
+                    else -> "Service: Connected • Permission needed"
+                })
+                Text(
+                    "Start Shizuku's service first. Then connect BSFM and approve its permission request in Shizuku.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!shizukuBinderReady) {
+                    Button(onClick = onOpenShizuku) { Text("Open Shizuku") }
+                }
+                Button(onClick = onConnectShizuku) {
+                    Text(if (shizukuPermissionGranted) "Check connection" else "Connect to Shizuku")
+                }
+                if (shizukuPermissionGranted) {
+                    Text("BSFM is authorized to communicate with Shizuku. Protected-folder operations are not enabled yet.",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        InfoPanel(
+            "Other integrations",
+            "MBF: planned integration\\nGitHub: planned integration",
+            "All destructive operations will require confirmation. Backups will be supported before replacing existing files."
+        )
     }
 }
 
