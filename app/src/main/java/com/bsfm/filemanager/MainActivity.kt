@@ -1,0 +1,358 @@
+package com.bsfm.filemanager
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { BSFMApp() }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun BSFMApp() {
+    val context = LocalContext.current
+    var currentPath by remember { mutableStateOf(Environment.getExternalStorageDirectory().absolutePath) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf("Files") }
+    var showCreate by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<File?>(null) }
+    var folderNotice by remember { mutableStateOf<String?>(null) }
+
+    val hasAccess = remember(refresh) {
+        android.os.Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+    }
+    val currentDir = remember(currentPath, refresh) { File(currentPath) }
+    val entries = remember(currentPath, refresh) {
+        currentDir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+            ?: emptyList()
+    }
+    val root = Environment.getExternalStorageDirectory().absolutePath
+
+    fun openBeatSaberFolder(folder: String, label: String) {
+        val installed = try {
+            context.packageManager.getPackageInfo("com.beatgames.beatsaber", 0)
+            true
+        } catch (_: Exception) { false }
+
+        if (!installed) {
+            folderNotice = "Game not installed. Beat Saber was not found on this headset."
+            return
+        }
+        if (!hasAccess) {
+            folderNotice = "Storage permission missing. Please grant BSFM storage access, then try again."
+            return
+        }
+
+        val target = File(root, folder)
+        val listing = try { if (target.isDirectory) target.listFiles() else null } catch (_: SecurityException) { null }
+        if (!target.exists() || !target.isDirectory || listing == null) {
+            val shizukuInstalled = try {
+                context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+                true
+            } catch (_: Exception) { false }
+
+            folderNotice = if (!shizukuInstalled) {
+                "Shizuku not installed. Install Shizuku on your Quest, then open it and start its service before trying again."
+            } else if (label == "OBB") {
+                "Couldn't access the Beat Saber OBB folder. Please open Shizuku and make sure its service is running, then try again."
+            } else {
+                "Couldn't access the Beat Saber Files folder. Android may restrict Android/data. Please open Shizuku and make sure its service is running, then try again."
+            }
+            return
+        }
+        currentPath = target.absolutePath
+        selectedTab = "Files"
+    }
+
+    val openObb = { openBeatSaberFolder("Android/obb/com.beatgames.beatsaber", "OBB") }
+    val openGameFiles = { openBeatSaberFolder("Android/data/com.beatgames.beatsaber", "Files") }
+    val grantStorage = {
+        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:${context.packageName}"))
+        context.startActivity(intent)
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFFB69CFF),
+            secondary = androidx.compose.ui.graphics.Color(0xFF80CBC4),
+            background = androidx.compose.ui.graphics.Color(0xFF101116),
+            surface = androidx.compose.ui.graphics.Color(0xFF191B23)
+        )
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("BSFM", fontWeight = FontWeight.Bold)
+                            Text(selectedTab, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { refresh++ }) { Icon(Icons.Default.Refresh, "Refresh") }
+                        IconButton(onClick = { showCreate = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    listOf("Home", "Files", "Beat Saber", "Discover", "Settings").forEach { tab ->
+                        val icon = when(tab) {
+                            "Home" -> Icons.Default.Home
+                            "Files" -> Icons.Default.Folder
+                            "Beat Saber" -> Icons.Default.SportsEsports
+                            "Discover" -> Icons.Default.Explore
+                            else -> Icons.Default.Settings
+                        }
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = { Icon(icon, tab) },
+                            label = { Text(tab, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            when (selectedTab) {
+                "Files" -> {
+                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp)) {
+                        Text(currentPath, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(vertical = 12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = openObb, modifier = Modifier.weight(1f)) { Text("Beat Saber OBB") }
+                            OutlinedButton(onClick = openGameFiles, modifier = Modifier.weight(1f)) { Text("Beat Saber Files") }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (!hasAccess) {
+                            PermissionPanel(onGrant = grantStorage)
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AssistChip(onClick = { currentPath = root }, label = { Text("Internal storage") },
+                                    leadingIcon = { Icon(Icons.Default.PhoneAndroid, null) })
+                                AssistChip(onClick = {
+                                    if (currentDir.parentFile != null && currentPath != root) currentPath = currentDir.parent
+                                }, label = { Text("Up") }, leadingIcon = { Icon(Icons.Default.ArrowUpward, null) })
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            if (entries.isEmpty()) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("This folder is empty or cannot be read.")
+                                }
+                            } else {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    items(entries, key = { it.absolutePath }) { file ->
+                                        FileRow(file,
+                                            onOpen = { if (file.isDirectory) currentPath = file.absolutePath },
+                                            onDelete = { pendingDelete = file })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "Home" -> HomePanel(
+                    hasAccess, root, refresh, openObb, openGameFiles, grantStorage
+                )
+                "Beat Saber" -> InfoPanel(
+                    "Beat Saber tools",
+                    "The mod manager is being built next. BSFM will scan for supported Beat Saber data, inspect .qmod and .whacker packages, and show planned file destinations before installation.",
+                    "Storage permission is required for broad shared-storage scanning."
+                )
+                "Discover" -> InfoPanel(
+                    "Quest mod discovery",
+                    "The mod browser will combine curated Quest mod sources with GitHub releases. Official and community ports will be labeled separately, with game-version and dependency information."
+                )
+                else -> InfoPanel(
+                    "Settings",
+                    "Storage access: ${if (hasAccess) "Granted" else "Not granted"}\n\nShizuku: app detection only; service integration not yet implemented\nMBF: planned integration\nGitHub: planned integration",
+                    "All destructive operations will require confirmation. Backups will be supported before replacing existing files."
+                )
+            }
+        }
+
+        folderNotice?.let { message ->
+            AlertDialog(
+                onDismissRequest = { folderNotice = null },
+                title = { Text(if (message.startsWith("Game not installed")) "Game not installed" else "Folder access error") },
+                text = { Text(message) },
+                confirmButton = { TextButton(onClick = { folderNotice = null }) { Text("OK") } }
+            )
+        }
+
+        if (showCreate) {
+            AlertDialog(
+                onDismissRequest = { showCreate = false; newFolderName = "" },
+                title = { Text("Create folder") },
+                text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it },
+                    label = { Text("Folder name") }, singleLine = true) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = newFolderName.trim()
+                        if (name.isNotEmpty() && !name.contains("/") && hasAccess) {
+                            File(currentPath, name).mkdir()
+                            refresh++
+                        }
+                        showCreate = false
+                        newFolderName = ""
+                    }) { Text("Create") }
+                },
+                dismissButton = { TextButton(onClick = { showCreate = false; newFolderName = "" }) { Text("Cancel") } }
+            )
+        }
+        pendingDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Delete ${target.name}?") },
+                text = { Text("This permanently deletes the selected item. Make sure you have a backup.") },
+                confirmButton = {
+                    TextButton(onClick = { target.deleteRecursively(); refresh++; pendingDelete = null }) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionPanel(onGrant: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.FolderOff, null, modifier = Modifier.size(52.dp),
+            tint = MaterialTheme.colorScheme.secondary)
+        Spacer(Modifier.height(12.dp))
+        Text("Storage access needed", style = MaterialTheme.typography.titleLarge)
+        Text("Allow BSFM to manage shared storage so it can browse folders and organize files.",
+            modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onGrant) { Text("Grant storage access") }
+    }
+}
+
+@Composable
+private fun FileRow(file: File, onOpen: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onOpen() }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                null, tint = if (file.isDirectory) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(file.name, maxLines = 1, fontWeight = FontWeight.Medium)
+                Text(if (file.isDirectory) "Folder" else "${formatSize(file.length())} • ${DateFormat.getDateInstance().format(Date(file.lastModified()))}",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() },
+                        leadingIcon = { Icon(Icons.Default.Delete, null) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePanel(
+    hasAccess: Boolean,
+    root: String,
+    refresh: Int,
+    onOpenObb: () -> Unit,
+    onOpenGameFiles: () -> Unit,
+    onGrantStorage: () -> Unit
+) {
+    val storage = remember(refresh) {
+        val stat = android.os.StatFs(root)
+        Pair(stat.totalBytes, stat.availableBytes)
+    }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Your Quest files, organized.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (!hasAccess) {
+            Card {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Storage access needed", style = MaterialTheme.typography.titleMedium)
+                    Text("Grant BSFM access to shared storage to browse files and view storage details.")
+                    Button(onClick = onGrantStorage) { Text("Grant storage access") }
+                }
+            }
+        }
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                Text("Internal storage", style = MaterialTheme.typography.titleMedium)
+                Text(if (hasAccess) "${formatSize(storage.second)} available of ${formatSize(storage.first)}"
+                    else "Grant storage access to view storage details")
+                if (hasAccess) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(progress = { if (storage.first > 0) (storage.first-storage.second).toFloat()/storage.first else 0f },
+                        modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+        Text("Beat Saber folders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onOpenObb, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Inventory2, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Beat Saber OBB")
+            }
+            OutlinedButton(onClick = onOpenGameFiles, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FolderSpecial, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Beat Saber Files")
+            }
+        }
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                Text("BSFM preview", style = MaterialTheme.typography.titleMedium)
+                Text("File manager foundation • Quest mod tools coming next")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoPanel(title: String, body: String, footer: String = "") {
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (footer.isNotBlank()) Text(footer, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun formatSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    do { value /= 1024.0; index++ } while (value >= 1024 && index < units.lastIndex)
+    return String.format("%.1f %s", value, units[index])
+}
