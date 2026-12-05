@@ -1,70 +1,54 @@
 # BSFM — Beat Saber File Manager
 
-**Development version:** `vPA1.01`
+**Current development version:** `PA1.03` (Pre-Alpha)
 
-An Android/Meta Quest-oriented file manager with Beat Saber-aware tools planned as first-class features.
+BSFM is an experimental Android / Meta Quest file manager focused on accessible storage and Beat Saber-related tools.
 
-## Current prototype (PA1.01 pre-alpha)
-- Dark hybrid UI with Home, Files, Beat Saber, Discover, and Settings sections.
-- Shared-storage permission flow (`MANAGE_EXTERNAL_STORAGE`), with a permission prompt on Home and Files.
-- Browse accessible shared storage.
-- Create folders and inspect file sizes / modified dates.
-- Confirm-before-delete dialog.
-- Storage usage overview.
-- Home and Files shortcuts for the Beat Saber OBB and app-data folders.
-- Beat Saber package detection and separate Shizuku-installed / folder-access error messages.
-- GitHub Actions workflow to build a debug APK.
+## PA1.03 — current build
 
-## Important limitations
-- This is an early foundation, not a finished file manager or mod manager.
-- Android all-files access does not grant access to every protected app-private directory.
-- Shizuku privileged file operations, MBF integration, GitHub mod discovery, `.qmod` installation, and `.whacker` routing are not implemented yet. Detecting that the Shizuku app is installed is not the same as connecting to its service.
-- Deletion currently uses the filesystem API; add backup/undo and more robust safeguards before broad release.
-- Test on a Quest 3 before relying on any filesystem behavior.
+### What's new
+- Added a Shizuku UserService-backed file-access implementation, replacing the unsupported direct process API approach.
+- Added Shizuku-assisted directory listing and experimental directory creation / deletion paths.
+- Fixed scrolling across the main Home, Setup, Settings, information, and Beat Saber tools screens.
+- Updated the app version to PA1.03.
+
+**Important testing status:** PA1.03 has compiled successfully in GitHub Actions. Protected-folder access still needs verification on an actual Quest headset. A successful build does not prove that every Android / Horizon OS protected directory will be accessible.
+
+## Current experimental capabilities
+- Home, Files, Beat Saber, Discover, Setup, and Settings sections.
+- Shared-storage permission flow and browsing of accessible storage.
+- Basic file and folder operations where the active access method permits them.
+- Beat Saber installation / folder diagnostics.
+- Shizuku connection and permission checks, with a UserService intended to perform privileged file operations.
+- Mod catalog browsing from the public BSQMods feed.
+- Accessible Mods-folder listing, ZIP backup / restore, and storage analysis.
+- In-app setup guide covering Developer Mode, sideloading, permissions, and optional WebADB setup.
+
+## Known limitations
+- Android all-files access does not grant access to every protected app-data directory.
+- Shizuku UserService integration is experimental. Its actual access to protected Beat Saber folders depends on Quest firmware, Shizuku state, authorization, and the target path.
+- Do not assume a folder is empty if it cannot be read; report the exact error and test on-device.
+- Mod catalog discovery is not a complete mod installer. Full QMOD extraction, dependency resolution, compatibility enforcement, and reliable protected-folder installation are not complete.
+- Installed-mod detection and a persistent Beat Saber version selector with a deduplicated, version-filtered catalog remain planned work.
+- ZIP backup / restore only covers files visible in the selected Mods folder; it is not a full game backup. Restore can overwrite files.
+- Back up important data before file operations. Test destructive actions only with harmless test files.
 
 ## Build
+
 Requires JDK 17 and Android SDK Platform 35:
+
 ```bash
 gradle assembleDebug
 ```
-APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
-## Cloud build
-Push to GitHub and open Actions → Build BSFM APK. Download the APK artifact from the workflow run.
+The GitHub Actions workflow renames the debug APK to `bsfm.pa1.03.apk` and uploads it as the `BSFM-PA1.03-debug-apk` artifact.
 
+## Setup
 
-## vPA1.01 Pre-Alpha feature build
+BSFM runs directly on a standalone Quest. A computer or Android device is recommended for sideloading and troubleshooting, but a PC is not required for everyday standalone use. Developer Mode must be enabled before sideloading.
 
-### Patch notes / update notes
+See the in-app **Setup** tab and the [project website](https://keskayt.github.io/BSFM/) for the setup walkthrough. WebADB is an optional additional storage-access step, not a requirement for normal app use.
 
-- Added an in-app **Setup** tab with the same seven-step installation and first-run guidance published on the BSFM website.
-- Added platform guidance for Windows 10, Windows 11, macOS 16 Tahoe and later, ChromeOS, and Android; Developer Mode is required for sideloading.
-- Added optional WebADB guidance for the additional storage-access step, including the note that headset-side authorization may be required.
-- Clarified that WebADB is not required for normal standalone use of BSFM.
-- Updated setup warnings to explain that protected Beat Saber directories may remain inaccessible because of Android / Horizon OS restrictions.
+## Safety
 
-### Planned next update (not included in PA1.01)
-
-- A dedicated Mods screen with installed-mod detection.
-- A user-selectable Beat Saber game version that filters one deduplicated mod catalog to compatible entries.
-- These features are planned; they are not part of the current PA1.01 build.
-
-This development build adds:
-- Live Quest mod catalog loading from the public BSQMods feed
-- Direct QMOD downloads when the feed exposes a verified release asset URL
-- APK handoff to Android's package installer
-- Accessible Beat Saber Mods folder listing and individual file deletion
-- ZIP backup and ZIP restore of the visible Mods folder
-- Catalog display of dependency and target-game-version metadata
-- Storage analyzer for up to 4,000 readable files
-- Basic diagnostics for storage permission, Shizuku state, Beat Saber detection, and Mods folder readability
-
-Important limitations:
-- Mod catalog entries without a direct release URL are shown without a download action.
-- Downloading a QMOD is not the same as installing it. Full QMOD extraction, dependency resolution, compatibility enforcement, and privileged protected-folder writes are not implemented in this build.
-- Backup/restore is not a full game backup. It only archives files visible in the Beat Saber Mods folder. Restore can overwrite files in that folder and should only be used after making a fresh backup.
-- Shizuku connection status is displayed, but Shizuku-powered file operations are not implemented yet.
-- MBF is not treated as a private API. Its supported browser workflow remains separate.
-- Storage scans can only inspect files Horizon OS makes accessible to BSFM.
-
-This is an experimental pre-alpha build. Download and use at your own risk. Back up important data before file operations.
+This is experimental pre-alpha software. File operations may cause data loss. Back up important data before using BSFM, and do not rely on it as the only copy of important files.
