@@ -331,7 +331,15 @@ private fun BSFMApp(
                     TextButton(onClick = {
                         val name = newFolderName.trim()
                         if (name.isNotEmpty() && !name.contains("/") && hasAccess) {
-                            File(currentPath, name).mkdir()
+                            if (shizukuBinderReady && shizukuPermissionGranted) {
+                                val command = "mkdir -- " + quoteShell(File(currentPath, name).absolutePath)
+                                val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+                                process.inputStream.close()
+                                process.errorStream.close()
+                                process.waitFor()
+                            } else {
+                                File(currentPath, name).mkdir()
+                            }
                             refresh++
                         }
                         showCreate = false
