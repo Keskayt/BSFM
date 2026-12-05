@@ -1,4 +1,4 @@
-name: Build BSFM APK
+name: Build BSFM vPA1.01 APK
 on:
   workflow_dispatch:
   push:
