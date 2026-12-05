@@ -28,8 +28,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
 
-private data class CatalogMod(val name: String, val version: String, val description: String, val url: String?)
+private data class CatalogMod(val name: String, val version: String, val description: String, val url: String?, val targetGameVersion: String, val dependencies: List<String>)
 
 @Composable
 fun ModCatalogPanel() {
@@ -69,11 +70,19 @@ fun ModCatalogPanel() {
                         val link = linkKeys.map { obj.optString(it, "") }.firstOrNull {
                             it.startsWith("https://") && (it.contains("releases/download") || it.endsWith(".qmod"))
                         }
+                        val deps = mutableListOf<String>()
+                        val depArray = obj.optJSONArray("dependencies")
+                        if (depArray != null) for (i in 0 until depArray.length()) {
+                            val dep = depArray.opt(i)
+                            deps.add(if (dep is JSONObject) dep.optString("id", dep.optString("name")) else dep.toString())
+                        }
                         CatalogMod(
                             obj.optString("name", obj.optString("id", "Unnamed mod")),
                             obj.optString("version", "Unknown"),
                             obj.optString("description", "No description supplied."),
-                            link
+                            link,
+                            obj.optString("packageVersion", obj.optString("gameVersion", "Not specified")),
+                            deps
                         )
                     }.sortedBy { it.name.lowercase() }
                 } finally { connection.disconnect() }
@@ -101,7 +110,9 @@ fun ModCatalogPanel() {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(mod.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Version " + mod.version, style = MaterialTheme.typography.labelSmall)
+                        Text("Target Beat Saber: " + mod.targetGameVersion, style = MaterialTheme.typography.labelSmall)
                         Text(mod.description, style = MaterialTheme.typography.bodySmall)
+                        if (mod.dependencies.isNotEmpty()) Text("Dependencies: " + mod.dependencies.joinToString(), style = MaterialTheme.typography.bodySmall)
                         Button(enabled = mod.url != null, onClick = {
                             try {
                                 val request = DownloadManager.Request(Uri.parse(mod.url))
@@ -130,9 +141,11 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
     var refresh by remember { mutableIntStateOf(0) }
     var modFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var deleteTarget by remember { mutableStateOf<File?>(null) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
     val modsDir = File(Environment.getExternalStorageDirectory(), "ModData/com.beatgames.beatsaber/Mods")
     val backupDir = File(context.getExternalFilesDir(null), "BSFM/backups")
 
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
@@ -186,6 +199,7 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
                         }
                     } catch (e: Exception) { "Backup failed: " + e.message }
                 }) { Text("Create backup") }
+                OutlinedButton(onClick = { restorePicker.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Restore ZIP backup") }
                 Text("Saved inside BSFM's private app storage: " + backupDir.absolutePath, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -256,6 +270,39 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
             scanning = false
             status = "Storage scan complete."
         }
+    }
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Restore mod backup?") },
+            text = { Text("This will extract the selected ZIP into the visible Beat Saber Mods folder and may overwrite files. Back up the current folder first.") },
+            confirmButton = { TextButton(onClick = {
+                status = try {
+                    if (!modsDir.exists() && !modsDir.mkdirs()) throw IllegalStateException("Mods folder cannot be created")
+                    var written = 0
+                    ZipInputStream(context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Backup file could not be opened")).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            val target = File(modsDir, entry.name)
+                            val rootPath = modsDir.canonicalPath + File.separator
+                            if (!target.canonicalPath.startsWith(rootPath)) throw SecurityException("Unsafe ZIP entry rejected")
+                            if (entry.isDirectory) target.mkdirs() else {
+                                target.parentFile?.mkdirs()
+                                FileOutputStream(target).use { out -> zip.copyTo(out) }
+                                written++
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
+                    refresh++
+                    "Restored " + written + " files from backup."
+                } catch (e: Exception) { "Restore failed: " + e.message }
+                restoreUri = null
+            }) { Text("Restore") } },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }
+        )
     }
 
     deleteTarget?.let { target ->
