@@ -324,6 +324,7 @@ private fun BSFMApp(
                     storageGranted = hasAccess,
                     shizukuBinderReady = shizukuBinderReady,
                     shizukuPermissionGranted = shizukuPermissionGranted,
+                    shizukuFileAccessService = shizukuFileAccessService,
                     onGrantStorage = grantStorage,
                     onConnectShizuku = onConnectShizuku,
                     onOpenShizuku = onOpenShizuku
@@ -474,6 +475,7 @@ private fun SettingsPanel(
     storageGranted: Boolean,
     shizukuBinderReady: Boolean,
     shizukuPermissionGranted: Boolean,
+    shizukuFileAccessService: IFileAccessService?,
     onGrantStorage: () -> Unit,
     onConnectShizuku: () -> Unit,
     onOpenShizuku: () -> Unit
