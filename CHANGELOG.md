@@ -1,6 +1,31 @@
 # BSFM update notes
 
-## vPA1.01 — Pre-Alpha
+## PA1.03 — Pre-Alpha
+
+### Included in this update
+- Added a Shizuku UserService-backed file-access implementation.
+- Added experimental Shizuku-assisted directory listing and directory operations.
+- Replaced the unsupported direct Shizuku process API approach with the UserService API.
+- Fixed scrolling on the main Home, Setup, Settings, information, and Beat Saber tools screens.
+- Updated app version metadata and build artifact naming to PA1.03.
+
+### Verification status
+- The PA1.03 source compiled successfully in GitHub Actions.
+- Protected-folder access has **not yet been confirmed on a physical Quest headset**. Build success confirms compilation only; it does not guarantee access to every Android / Horizon OS protected path.
+- Report the exact folder and error if a directory remains inaccessible.
+
+### Known limitations
+- Android all-files access alone does not grant access to every protected app-data directory.
+- Shizuku must be running and BSFM must be authorized; the UserService must also connect successfully.
+- Quest firmware and Android / Horizon OS restrictions may still prevent access to some paths.
+- Mod catalog browsing is experimental and is not a complete QMOD installer.
+- Installed-mod detection, a persistent Beat Saber version selector, and a deduplicated version-filtered mod catalog are still planned.
+- ZIP backup / restore covers only files visible in the Mods folder and may overwrite files during restore.
+
+### Safety
+Back up important data before file operations. Test deletion and restore with harmless files before using them on real Beat Saber data.
+
+## PA1.01 — Pre-Alpha
 
 ### Included in this update
 - Added an in-app **Setup** tab with seven steps covering the project page, APK download, Developer Mode, sideloading, permissions, optional WebADB access, and careful testing.
@@ -9,23 +34,5 @@
 - Added the reminder that headset-side authorization may be required when connecting through WebADB.
 - Clarified that WebADB is only needed for the additional storage-access step, not normal standalone use.
 - Expanded warnings about protected Beat Saber directories and Android / Horizon OS access restrictions.
-
-### Existing experimental capabilities
-- File browsing and basic file operations for accessible storage.
-- Beat Saber installation detection and folder-access diagnostics.
-- Experimental mod catalog / mod-folder tools, subject to the current build's access and compatibility limitations.
-- Shizuku connection-state checks and basic storage diagnostics.
-
-### Known limitations
-- Full access to protected Beat Saber directories is not guaranteed.
-- WebADB/AppOps access depends on the headset OS, app permissions, and correct package configuration.
-- Shizuku being installed or authorized does not automatically mean privileged file operations are implemented.
-- Back up important data before deletion, restore, or other file operations.
-
-### Planned for a future update — not included in vPA1.01
-- Installed-mod detection in a dedicated Mods screen.
-- A persistent Beat Saber game-version selector.
-- A single deduplicated mod catalog filtered to the selected game version.
-- Clear installed / compatible status for catalog entries.
 
 BSFM remains experimental pre-alpha software. Features and device compatibility may change between builds.
