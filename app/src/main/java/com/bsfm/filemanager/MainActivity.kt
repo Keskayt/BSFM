@@ -27,6 +27,31 @@ import java.text.DateFormat
 import java.util.Date
 import rikka.shizuku.Shizuku
 
+
+private class ShizukuFile(path: String, private val directory: Boolean) : File(path) {
+    override fun isDirectory(): Boolean = directory
+}
+
+private fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+private fun shizukuListFiles(path: String): Array<File>? {
+    val q = quoteShell(path)
+    val script = "dir=$q; [ -d \"$dir\" ] || exit 20; " +
+        "for p in \"$dir\"/* \"$dir\"/.[!.]* \"$dir\"/..?*; do " +
+        "[ -e \"$p\" ] || [ -L \"$p\" ] || continue; " +
+        "if [ -d \"$p\" ]; then printf 'D\\t%s\\n' \"$p\"; " +
+        "else printf 'F\\t%s\\n' \"$p\"; fi; done"
+    val process = Shizuku.newProcess(arrayOf("sh", "-c", script), null, null)
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    val error = process.errorStream.bufferedReader().use { it.readText() }
+    val code = process.waitFor()
+    if (code != 0) throw IllegalStateException(error.ifBlank { "Shizuku shell failed (exit $code)." })
+    return output.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+        val parts = line.split('\t', limit = 2)
+        if (parts.size != 2) null else ShizukuFile(parts[1], parts[0] == "D")
+    }.toList().toTypedArray()
+}
+
 class MainActivity : ComponentActivity() {
     var shizukuBinderReady by mutableStateOf(false)
         private set
@@ -118,9 +143,17 @@ private fun BSFMApp(
         android.os.Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
     }
     val currentDir = remember(currentPath, refresh) { File(currentPath) }
-    val entries = remember(currentPath, refresh) {
-        currentDir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
-            ?: emptyList()
+    val entries = remember(currentPath, refresh, shizukuBinderReady, shizukuPermissionGranted) {
+        val normal = currentDir.listFiles()
+        if (shizukuBinderReady && shizukuPermissionGranted) {
+            try {
+                shizukuListFiles(currentPath)?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: normal?.toList() ?: emptyList()
+            } catch (_: Exception) {
+                normal?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
+            }
+        } else {
+            normal?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
+        }
     }
     val root = Environment.getExternalStorageDirectory().absolutePath
 
@@ -237,7 +270,7 @@ private fun BSFMApp(
                             Spacer(Modifier.height(8.dp))
                             if (entries.isEmpty()) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("This folder is empty or cannot be read.")
+                                    Text(if (shizukuBinderReady && shizukuPermissionGranted) "This folder is empty or Shizuku could not read it." else "This folder is empty or inaccessible. Connect and authorize Shizuku for protected folders.")
                                 }
                             } else {
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
