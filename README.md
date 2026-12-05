@@ -31,3 +31,25 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Cloud build
 Push to GitHub and open Actions → Build BSFM APK. Download the `BSFM-debug-apk` artifact from the workflow run.
+
+
+## vPA1.01 Pre-Alpha feature build
+
+This development build adds:
+- Live Quest mod catalog loading from the public BSQMods feed
+- Direct QMOD downloads when the feed exposes a verified release asset URL
+- APK handoff to Android's package installer
+- Accessible Beat Saber Mods folder listing and individual file deletion
+- ZIP backup of the visible Mods folder
+- Storage analyzer for up to 4,000 readable files
+- Basic diagnostics for storage permission, Shizuku state, Beat Saber detection, and Mods folder readability
+
+Important limitations:
+- Mod catalog entries without a direct release URL are shown without a download action.
+- Downloading a QMOD is not the same as installing it. Full QMOD extraction, dependency resolution, compatibility enforcement, and privileged protected-folder writes are not implemented in this build.
+- Backup/restore is not a full game backup. This build creates a ZIP backup of files visible in the Beat Saber Mods folder; automatic restore is not yet implemented.
+- Shizuku connection status is displayed, but Shizuku-powered file operations are not implemented yet.
+- MBF is not treated as a private API. Its supported browser workflow remains separate.
+- Storage scans can only inspect files Horizon OS makes accessible to BSFM.
+
+This is an experimental pre-alpha build. Download and use at your own risk. Back up important data before file operations.
