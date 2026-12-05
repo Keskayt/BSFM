@@ -173,8 +173,14 @@ private fun BSFMApp(
         }
 
         val target = File(root, folder)
-        val listing = try { if (target.isDirectory) target.listFiles() else null } catch (_: SecurityException) { null }
-        if (!target.exists() || !target.isDirectory || listing == null) {
+        val accessible = try {
+            if (shizukuBinderReady && shizukuPermissionGranted) {
+                shizukuListFiles(target.absolutePath) != null
+            } else {
+                target.isDirectory && target.listFiles() != null
+            }
+        } catch (_: Exception) { false }
+        if (!accessible) {
             val shizukuInstalled = try {
                 context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
                 true
@@ -341,7 +347,17 @@ private fun BSFMApp(
                 title = { Text("Delete ${target.name}?") },
                 text = { Text("This permanently deletes the selected item. Make sure you have a backup.") },
                 confirmButton = {
-                    TextButton(onClick = { target.deleteRecursively(); refresh++; pendingDelete = null }) { Text("Delete") }
+                    TextButton(onClick = {
+                        if (target is ShizukuFile) {
+                            val command = "rm -rf -- " + quoteShell(target.absolutePath)
+                            val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+                            process.inputStream.close()
+                            process.errorStream.close()
+                            process.waitFor()
+                        } else target.deleteRecursively()
+                        refresh++
+                        pendingDelete = null
+                    }) { Text("Delete") }
                 },
                 dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
             )
