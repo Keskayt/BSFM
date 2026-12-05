@@ -251,19 +251,20 @@ private fun BSFMApp(
                 "Home" -> HomePanel(
                     hasAccess, root, refresh, openObb, openGameFiles, grantStorage
                 )
-                "Beat Saber" -> InfoPanel(
-                    "Beat Saber tools",
-                    "The mod manager is being built next. BSFM will scan for supported Beat Saber data, inspect .qmod and .whacker packages, and show planned file destinations before installation.",
-                    "Storage permission is required for broad shared-storage scanning."
+                "Beat Saber" -> FeatureToolsPanel(
+                    storageGranted = hasAccess,
+                    shizukuConnected = shizukuBinderReady,
+                    shizukuAuthorized = shizukuPermissionGranted,
+                    onOpenFiles = { selectedTab = "Files" }
                 )
-                "Discover" -> InfoPanel(
-                    "Quest mod discovery",
-                    "The mod browser will combine curated Quest mod sources with GitHub releases. Official and community ports will be labeled separately, with game-version and dependency information."
-                )
-                else -> InfoPanel(
-                    "Settings",
-                    "Storage access: ${if (hasAccess) "Granted" else "Not granted"}\n\nShizuku: app detection only; service integration not yet implemented\nMBF: planned integration\nGitHub: planned integration",
-                    "All destructive operations will require confirmation. Backups will be supported before replacing existing files."
+                "Discover" -> ModCatalogPanel()
+                else -> SettingsPanel(
+                    storageGranted = hasAccess,
+                    shizukuBinderReady = shizukuBinderReady,
+                    shizukuPermissionGranted = shizukuPermissionGranted,
+                    onGrantStorage = grantStorage,
+                    onConnectShizuku = onConnectShizuku,
+                    onOpenShizuku = onOpenShizuku
                 )
             }
         }
