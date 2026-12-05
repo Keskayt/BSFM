@@ -1,8 +1,8 @@
-name: Build BSFM vPA1.01 APK
+name: Build BSFM PA1.03 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, vPA1.01 ]
+    branches: [ main, master, vPA1.03 ]
 permissions:
   contents: read
 jobs:
@@ -19,8 +19,10 @@ jobs:
           gradle-version: 8.9
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/bsfm.pa1.03.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BSFM-vPA1.01-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: BSFM-PA1.03-debug-apk
+          path: app/build/outputs/apk/debug/bsfm.pa1.03.apk
