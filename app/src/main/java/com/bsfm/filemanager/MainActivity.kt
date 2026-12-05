@@ -36,11 +36,11 @@ private fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''"
 
 private fun shizukuListFiles(path: String): Array<File>? {
     val q = quoteShell(path)
-    val script = "dir=$q; [ -d \"$dir\" ] || exit 20; " +
-        "for p in \"$dir\"/* \"$dir\"/.[!.]* \"$dir\"/..?*; do " +
-        "[ -e \"$p\" ] || [ -L \"$p\" ] || continue; " +
-        "if [ -d \"$p\" ]; then printf 'D\\t%s\\n' \"$p\"; " +
-        "else printf 'F\\t%s\\n' \"$p\"; fi; done"
+    val script = "dir=$q; [ -d \"\$dir\" ] || exit 20; " +
+        "for p in \"\$dir\"/* \"\$dir\"/.[!.]* \"\$dir\"/..?*; do " +
+        "[ -e \"\$p\" ] || [ -L \"\$p\" ] || continue; " +
+        "if [ -d \"\$p\" ]; then printf 'D\\t%s\\n' \"\$p\"; " +
+        "else printf 'F\\t%s\\n' \"\$p\"; fi; done"
     val process = Shizuku.newProcess(arrayOf("sh", "-c", script), null, null)
     val output = process.inputStream.bufferedReader().use { it.readText() }
     val error = process.errorStream.bufferedReader().use { it.readText() }
