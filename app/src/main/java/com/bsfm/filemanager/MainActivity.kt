@@ -193,12 +193,13 @@ private fun BSFMApp(
             },
             bottomBar = {
                 NavigationBar {
-                    listOf("Home", "Files", "Beat Saber", "Discover", "Settings").forEach { tab ->
+                    listOf("Home", "Files", "Beat Saber", "Discover", "Setup", "Settings").forEach { tab ->
                         val icon = when(tab) {
                             "Home" -> Icons.Default.Home
                             "Files" -> Icons.Default.Folder
                             "Beat Saber" -> Icons.Default.SportsEsports
                             "Discover" -> Icons.Default.Explore
+                            "Setup" -> Icons.Default.Info
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
@@ -258,6 +259,7 @@ private fun BSFMApp(
                     onOpenFiles = { selectedTab = "Files" }
                 )
                 "Discover" -> ModCatalogPanel()
+                "Setup" -> SetupPanel()
                 else -> SettingsPanel(
                     storageGranted = hasAccess,
                     shizukuBinderReady = shizukuBinderReady,
@@ -308,6 +310,92 @@ private fun BSFMApp(
                 },
                 dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
             )
+        }
+    }
+}
+
+@Composable
+private fun SetupPanel() {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("BSFM setup", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Follow these steps to install BSFM and get started on your Meta Quest. BSFM runs directly on a standalone Quest; a computer or Android device is recommended for installation and troubleshooting, but a traditional PC is not required.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "Supported setup platforms: Windows 10, Windows 11, macOS 16 Tahoe and later, ChromeOS, and Android. Your Quest must have Developer Mode enabled before sideloading.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+
+        SetupStepCard("1", "Open the project page",
+            "Visit the BSFM GitHub repository and look for the latest build or release information.",
+            actionLabel = "Open BSFM GitHub",
+            onAction = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Keskayt/BSFM"))) })
+
+        SetupStepCard("2", "Download the APK",
+            "If a GitHub Actions build is provided as an artifact, download the artifact ZIP and extract the APK. If a release provides an APK directly, use that file.")
+
+        SetupStepCard("3", "Enable Developer Mode",
+            "Turn on Developer Mode for your Quest headset before sideloading. Your Meta account may need to meet Meta's developer registration requirements. Follow Meta's current instructions if Developer Mode is unavailable.")
+
+        SetupStepCard("4", "Sideload BSFM to your Quest",
+            "Use a supported device and sideloading method, such as SideQuest, then choose the BSFM APK to install. A PC is recommended, but compatible Android and ChromeOS workflows may also be used.")
+
+        SetupStepCard("5", "Open BSFM and review permissions",
+            "Launch BSFM from your Quest app library. Grant only the permissions needed for the features you want to test. Some protected Android folders may remain inaccessible.")
+
+        SetupStepCard("6", "Connect with WebADB (optional)",
+            "To grant BSFM full storage access, open WebADB on a supported device and connect to your Quest (you may need to grant access from inside your headset). Then use the WebADB shell to run the BSFM storage-access command provided in the setup instructions. WebADB is only needed for this additional access step, not for normal standalone use.")
+
+        SetupStepCard("7", "Test carefully",
+            "Start with browsing and read-only tools. Back up important data before trying deletion or restore operations. Report problems through GitHub.",
+            actionLabel = "Report an issue",
+            onAction = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Keskayt/BSFM/issues"))) })
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Important", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Installing BSFM does not automatically grant access to protected Beat Saber directories. Android and Horizon OS enforce restrictions that the app cannot simply bypass. Back up important data before using file operations.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupStepCard(
+    number: String,
+    title: String,
+    description: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(number, Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold)
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(description, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) { Text(actionLabel) }
+            }
         }
     }
 }
