@@ -1,8 +1,8 @@
-name: Build BSFM APK
+name: Build BSFM vPA1.01 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, vPA1.01 ]
 permissions:
   contents: read
 jobs:
@@ -22,5 +22,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BSFM-debug-apk
+          name: BSFM-vPA1.01-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
