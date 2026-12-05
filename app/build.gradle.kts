@@ -12,8 +12,8 @@ android {
         applicationId = "com.bsfm.filemanager"
         minSdk = 29
         targetSdk = 32
-        versionCode = 2
-        versionName = "PA1.01"
+        versionCode = 3
+        versionName = "PA1.03"
     }
 
     compileOptions {
