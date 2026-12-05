@@ -212,7 +212,7 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
                     Text(if (scanning) "Scanning…" else "Scan storage")
                 }
                 if (scanResult.isNotBlank()) Text(scanResult, style = MaterialTheme.typography.bodySmall)
-                largest.forEach { Text(it.first + " • " + formatSize(it.second), style = MaterialTheme.typography.bodySmall) }
+                largest.forEach { Text(it.first + " • " + featureFormatSize(it.second), style = MaterialTheme.typography.bodySmall) }
             }
         }
 
@@ -251,7 +251,7 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
                 } catch (_: Exception) { }
                 Triple(count, total, top)
             }
-            scanResult = "Scanned " + result.first + " files • " + formatSize(result.second) + " readable data"
+            scanResult = "Scanned " + result.first + " files • " + featureFormatSize(result.second) + " readable data"
             largest = result.third
             scanning = false
             status = "Storage scan complete."
@@ -268,4 +268,13 @@ fun FeatureToolsPanel(storageGranted: Boolean, shizukuConnected: Boolean, shizuk
             }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
+}
+
+private fun featureFormatSize(bytes: Long): String {
+    if (bytes < 1024) return bytes.toString() + " B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    do { value /= 1024.0; index++ } while (value >= 1024.0 && index < units.lastIndex)
+    return String.format("%.1f %s", value, units[index])
 }
