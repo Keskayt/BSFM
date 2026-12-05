@@ -1,6 +1,10 @@
 package com.bsfm.filemanager
 
 import android.content.Intent
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.IBinder
+import android.util.Base64
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -32,31 +36,29 @@ private class ShizukuFile(path: String, private val directory: Boolean) : File(p
     override fun isDirectory(): Boolean = directory
 }
 
-private fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
-private fun shizukuListFiles(path: String): Array<File>? {
-    val q = quoteShell(path)
-    val script = "dir=$q; [ -d \"\$dir\" ] || exit 20; " +
-        "for p in \"\$dir\"/* \"\$dir\"/.[!.]* \"\$dir\"/..?*; do " +
-        "[ -e \"\$p\" ] || [ -L \"\$p\" ] || continue; " +
-        "if [ -d \"\$p\" ]; then printf 'D\\t%s\\n' \"\$p\"; " +
-        "else printf 'F\\t%s\\n' \"\$p\"; fi; done"
-    val process = Shizuku.newProcess(arrayOf("sh", "-c", script), null, null)
-    val output = process.inputStream.bufferedReader().use { it.readText() }
-    val error = process.errorStream.bufferedReader().use { it.readText() }
-    val code = process.waitFor()
-    if (code != 0) throw IllegalStateException(error.ifBlank { "Shizuku shell failed (exit $code)." })
-    return output.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
-        val parts = line.split('\t', limit = 2)
-        if (parts.size != 2) null else ShizukuFile(parts[1], parts[0] == "D")
-    }.toList().toTypedArray()
-}
-
 class MainActivity : ComponentActivity() {
     var shizukuBinderReady by mutableStateOf(false)
         private set
     var shizukuPermissionGranted by mutableStateOf(false)
         private set
+    var shizukuFileAccessService by mutableStateOf<IFileAccessService?>(null)
+        private set
+    private var userServiceBound = false
+    private val userServiceArgs by lazy {
+        Shizuku.UserServiceArgs(ComponentName(this, ShizukuFileAccessService::class.java))
+            .daemon(false)
+            .processNameSuffix("fileaccess")
+            .version(1)
+    }
+    private val userServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            shizukuFileAccessService = IFileAccessService.Stub.asInterface(binder)
+        }
+        override fun onServiceDisconnected(name: ComponentName) {
+            shizukuFileAccessService = null
+            userServiceBound = false
+        }
+    }
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener { updateShizukuState() }
     private val binderDeadListener = Shizuku.OnBinderDeadListener { updateShizukuState() }
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
             BSFMApp(
                 shizukuBinderReady = shizukuBinderReady,
                 shizukuPermissionGranted = shizukuPermissionGranted,
+                shizukuFileAccessService = shizukuFileAccessService,
                 onConnectShizuku = { connectShizuku() },
                 onOpenShizuku = { openShizuku() }
             )
@@ -89,6 +92,10 @@ class MainActivity : ComponentActivity() {
         Shizuku.removeBinderReceivedListener(binderReceivedListener)
         Shizuku.removeBinderDeadListener(binderDeadListener)
         Shizuku.removeRequestPermissionResultListener(permissionResultListener)
+        if (userServiceBound) {
+            try { Shizuku.unbindUserService(userServiceArgs, userServiceConnection, true) } catch (_: Exception) {}
+            userServiceBound = false
+        }
         super.onDestroy()
     }
 
@@ -98,6 +105,20 @@ class MainActivity : ComponentActivity() {
         shizukuPermissionGranted = ready && try {
             Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED
         } catch (_: Exception) { false }
+        if (!shizukuPermissionGranted) {
+            shizukuFileAccessService = null
+            if (userServiceBound) {
+                try { Shizuku.unbindUserService(userServiceArgs, userServiceConnection, true) } catch (_: Exception) {}
+                userServiceBound = false
+            }
+        } else if (!userServiceBound && Shizuku.getVersion() >= 10) {
+            try {
+                Shizuku.bindUserService(userServiceArgs, userServiceConnection)
+                userServiceBound = true
+            } catch (_: Exception) {
+                shizukuFileAccessService = null
+            }
+        }
     }
 
     private fun connectShizuku() {
@@ -127,6 +148,7 @@ class MainActivity : ComponentActivity() {
 private fun BSFMApp(
     shizukuBinderReady: Boolean,
     shizukuPermissionGranted: Boolean,
+    shizukuFileAccessService: IFileAccessService?,
     onConnectShizuku: () -> Unit,
     onOpenShizuku: () -> Unit
 ) {
@@ -143,17 +165,16 @@ private fun BSFMApp(
         android.os.Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
     }
     val currentDir = remember(currentPath, refresh) { File(currentPath) }
-    val entries = remember(currentPath, refresh, shizukuBinderReady, shizukuPermissionGranted) {
-        val normal = currentDir.listFiles()
-        if (shizukuBinderReady && shizukuPermissionGranted) {
-            try {
-                shizukuListFiles(currentPath)?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: normal?.toList() ?: emptyList()
-            } catch (_: Exception) {
-                normal?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
+    val entries = remember(currentPath, refresh, shizukuFileAccessService) {
+        val normal = currentDir.listFiles()?.toList()
+        val remote = try {
+            shizukuFileAccessService?.listFiles(currentPath)?.map { encoded ->
+                val isDir = encoded.startsWith("D:")
+                val path = String(Base64.decode(encoded.substring(2), Base64.NO_WRAP), Charsets.UTF_8)
+                ShizukuFile(path, isDir)
             }
-        } else {
-            normal?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
-        }
+        } catch (_: Exception) { null }
+        (remote ?: normal ?: emptyList()).sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
     }
     val root = Environment.getExternalStorageDirectory().absolutePath
 
@@ -174,11 +195,9 @@ private fun BSFMApp(
 
         val target = File(root, folder)
         val accessible = try {
-            if (shizukuBinderReady && shizukuPermissionGranted) {
-                shizukuListFiles(target.absolutePath) != null
-            } else {
-                target.isDirectory && target.listFiles() != null
-            }
+            if (shizukuFileAccessService != null) {
+                shizukuFileAccessService.listFiles(target.absolutePath) != null
+            } else target.isDirectory && target.listFiles() != null
         } catch (_: Exception) { false }
         if (!accessible) {
             val shizukuInstalled = try {
@@ -276,7 +295,7 @@ private fun BSFMApp(
                             Spacer(Modifier.height(8.dp))
                             if (entries.isEmpty()) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(if (shizukuBinderReady && shizukuPermissionGranted) "This folder is empty or Shizuku could not read it." else "This folder is empty or inaccessible. Connect and authorize Shizuku for protected folders.")
+                                    Text(if (shizukuFileAccessService != null) "This folder is empty or Shizuku could not read it." else "This folder is empty or inaccessible. Connect and authorize Shizuku, then wait for its file service to connect.")
                                 }
                             } else {
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -331,15 +350,9 @@ private fun BSFMApp(
                     TextButton(onClick = {
                         val name = newFolderName.trim()
                         if (name.isNotEmpty() && !name.contains("/") && hasAccess) {
-                            if (shizukuBinderReady && shizukuPermissionGranted) {
-                                val command = "mkdir -- " + quoteShell(File(currentPath, name).absolutePath)
-                                val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
-                                process.inputStream.close()
-                                process.errorStream.close()
-                                process.waitFor()
-                            } else {
-                                File(currentPath, name).mkdir()
-                            }
+                            val newPath = File(currentPath, name).absolutePath
+                            val created = try { shizukuFileAccessService?.createDirectory(newPath) } catch (_: Exception) { false }
+                            if (created != true) File(newPath).mkdir()
                             refresh++
                         }
                         showCreate = false
@@ -356,13 +369,10 @@ private fun BSFMApp(
                 text = { Text("This permanently deletes the selected item. Make sure you have a backup.") },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (target is ShizukuFile) {
-                            val command = "rm -rf -- " + quoteShell(target.absolutePath)
-                            val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
-                            process.inputStream.close()
-                            process.errorStream.close()
-                            process.waitFor()
-                        } else target.deleteRecursively()
+                        val deleted = try {
+                            if (target is ShizukuFile) shizukuFileAccessService?.deleteRecursively(target.absolutePath) else null
+                        } catch (_: Exception) { false }
+                        if (deleted != true) target.deleteRecursively()
                         refresh++
                         pendingDelete = null
                     }) { Text("Delete") }
@@ -497,7 +507,7 @@ private fun SettingsPanel(
                     Text(if (shizukuPermissionGranted) "Check connection" else "Connect to Shizuku")
                 }
                 if (shizukuPermissionGranted) {
-                    Text("BSFM is authorized to communicate with Shizuku. Protected-folder operations are not enabled yet.",
+                    Text(if (shizukuFileAccessService != null) "Shizuku file service connected. Protected-folder browsing is available where Android permits it." else "BSFM is authorized. Waiting for its Shizuku file service to connect.",
                         color = MaterialTheme.colorScheme.secondary,
                         style = MaterialTheme.typography.bodySmall)
                 }
