@@ -1,10 +1,10 @@
 # BSFM — Beat Saber File Manager
 
-**Development version:** `vAlpha.1.00`
+**Development version:** `vPA1.01`
 
 An Android/Meta Quest-oriented file manager with Beat Saber-aware tools planned as first-class features.
 
-## Current prototype (0.1.0)
+## Current prototype (PA1.01 pre-alpha)
 - Dark hybrid UI with Home, Files, Beat Saber, Discover, and Settings sections.
 - Shared-storage permission flow (`MANAGE_EXTERNAL_STORAGE`), with a permission prompt on Home and Files.
 - Browse accessible shared storage.
@@ -30,10 +30,24 @@ gradle assembleDebug
 APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Cloud build
-Push to GitHub and open Actions → Build BSFM APK. Download the `BSFM-debug-apk` artifact from the workflow run.
+Push to GitHub and open Actions → Build BSFM APK. Download the APK artifact from the workflow run.
 
 
 ## vPA1.01 Pre-Alpha feature build
+
+### Patch notes / update notes
+
+- Added an in-app **Setup** tab with the same seven-step installation and first-run guidance published on the BSFM website.
+- Added platform guidance for Windows 10, Windows 11, macOS 16 Tahoe and later, ChromeOS, and Android; Developer Mode is required for sideloading.
+- Added optional WebADB guidance for the additional storage-access step, including the note that headset-side authorization may be required.
+- Clarified that WebADB is not required for normal standalone use of BSFM.
+- Updated setup warnings to explain that protected Beat Saber directories may remain inaccessible because of Android / Horizon OS restrictions.
+
+### Planned next update (not included in PA1.01)
+
+- A dedicated Mods screen with installed-mod detection.
+- A user-selectable Beat Saber game version that filters one deduplicated mod catalog to compatible entries.
+- These features are planned; they are not part of the current PA1.01 build.
 
 This development build adds:
 - Live Quest mod catalog loading from the public BSQMods feed
